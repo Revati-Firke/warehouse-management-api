@@ -2,6 +2,12 @@
 
 A Django REST Framework backend for a 5×5 warehouse map, pallet loading and unloading, role-based access, shuttle status, and occupancy reporting. The API is intended for a React client and uses SQLite by default for local evaluation.
 
+## Submission documentation
+
+- API design: [DESIGN.md](DESIGN.md)
+- AI usage disclosure: [AI_USAGE.md at the submitted UI revision](https://github.com/Revati-Firke/warehouse-management-ui/blob/decceedd8f5bad31097853cba25ed26e91bfb414/AI_USAGE.md)
+- API setup instructions: [Local setup](#local-setup)
+
 ## Requirements
 
 - Python 3.12 or newer
