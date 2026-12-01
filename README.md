@@ -50,42 +50,65 @@ python manage.py runserver 127.0.0.1:8000 --noreload
 API base URL: `http://127.0.0.1:8000/api/`
 Health/readiness: `http://127.0.0.1:8000/api/health/`
 
-## Hosted deployment configuration
+## Render deployment
 
-Use the hosting provider's environment-variable/secret settings for production. Do not commit a secret or hosted database URL.
+The UI and API are separate repositories and should be created as separate Render services. Create a Render PostgreSQL database and a free Python Web Service for this repository. Use the database's **internal** connection URL and place the database and API in the same Render region. Do not use SQLite on the hosted service: Render Web Service filesystems are ephemeral.
 
-Required hosted variables:
+### API Web Service settings
 
-- `DJANGO_SECRET_KEY`: private persistent Django secret key.
-- `DJANGO_DEBUG=False`
-- `DJANGO_ALLOWED_HOSTS`: comma-separated HTTPS API hostnames, for example `your-api-host.example`.
-- `CORS_ALLOWED_ORIGINS`: comma-separated exact HTTPS UI origins, for example `https://your-ui-host.example`.
-- `DATABASE_URL`: persistent PostgreSQL connection URL supplied by the hosting provider.
-- `DJANGO_SECURE_SSL_REDIRECT=True` (the default when `DATABASE_URL` is set and debug is false).
-- `DJANGO_SECURE_HSTS_SECONDS`: optional HSTS seconds (default `31536000` when hosted with debug disabled).
-- `EVAL_*`: the six demo account username/password variables.
+- **Root Directory:** leave blank (repository root).
+- **Runtime:** Python.
+- **Plan:** Free.
+- **Python version:** set `PYTHON_VERSION=3.12.10` (a version supported by this project).
+- **Build Command:**
 
-The hosted database must be persistent relational storage. SQLite and `SQLITE_PATH` are for local evaluation only; an ephemeral hosted filesystem is not durable.
+  ```text
+  pip install -r requirements.txt && python manage.py migrate --noinput && python manage.py seed_demo && python manage.py collectstatic --no-input
+  ```
 
-Before starting the production process:
+- **Start Command:**
 
-```text
-python manage.py migrate --noinput
-python manage.py seed_demo
-python manage.py collectstatic --noinput
-```
+  ```text
+  python -m gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120
+  ```
 
-`seed_demo` is idempotent and preserves unrelated records. It is safe to run repeatedly with private `EVAL_*` values.
+- **Health Check Path:** `/api/health/`
 
-Production start command:
+Set these in the service's environment settings. Generate `DJANGO_SECRET_KEY` using Render's secret generator; do not copy it into Git:
 
-```text
-gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 2 --timeout 120
-```
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | Render PostgreSQL **internal** connection URL |
+| `DJANGO_SECRET_KEY` | Generated private secret |
+| `DJANGO_DEBUG` | `False` |
+| `DJANGO_ALLOWED_HOSTS` | The API service hostname, e.g. `<api-service>.onrender.com`; `RENDER_EXTERNAL_HOSTNAME` is also accepted automatically |
+| `CORS_ALLOWED_ORIGINS` | Exact UI origin, e.g. `https://<ui-site>.onrender.com` |
+| `DJANGO_SECURE_SSL_REDIRECT` | `True` |
+| `EVAL_ADMIN_USERNAME` / `EVAL_ADMIN_PASSWORD` | Private demo Admin credentials |
+| `EVAL_AUDITOR_USERNAME` / `EVAL_AUDITOR_PASSWORD` | Private demo Auditor credentials |
+| `EVAL_TECHNICIAN_USERNAME` / `EVAL_TECHNICIAN_PASSWORD` | Private demo Technician credentials |
 
-The process must receive `PORT` from the hosting provider. Django's `/api/health/` endpoint is unauthenticated and should be usable as the readiness check.
+Render supplies `PORT`. The build command applies migrations, seeds the demo, and collects static files on each deploy. `seed_demo` is idempotent, updates the configured demo accounts, and does not clear unrelated records. Keep all `EVAL_*` credentials in the provider's private environment settings.
 
-When `DATABASE_URL` is present, settings require `DJANGO_SECRET_KEY`, `DJANGO_ALLOWED_HOSTS`, and `CORS_ALLOWED_ORIGINS`. Missing values raise a clear Django configuration error rather than silently using broad/local defaults.
+The existing unauthenticated readiness endpoint is `/api/health/`; it checks the database and required application tables. WhiteNoise serves Django admin static assets collected to `staticfiles/`.
+
+The settings also accept Render's `RENDER_EXTERNAL_HOSTNAME` as an allowed host. `DJANGO_ALLOWED_HOSTS` can still be set explicitly, and is listed above so the intended API hostname is clear at deploy time.
+
+### UI Static Site settings
+
+Configure the separate UI repository as a **Static Site**, with repository root as the root directory:
+
+- **Build Command:** `npm ci && npm run build`
+- **Publish Directory:** `dist`
+- **Environment Variable:** `VITE_API_BASE_URL=https://<api-service>.onrender.com`
+
+Set `VITE_API_BASE_URL` before the build; Vite embeds it in the static bundle. Add a Render rewrite `/*` → `/index.html` (Rewrite, not Redirect) so React Router routes work on direct navigation.
+
+### Free-tier limitations
+
+Render Free Web Services spin down after 15 minutes without inbound traffic and can take about a minute to start again. Their local filesystem is ephemeral. Free Render PostgreSQL has a 30-day lifetime and a 1 GB limit; it is not permanent production storage and its data must be recreated or migrated before expiry. Free-tier services may also restart or be temporarily unavailable. This setup is for the hosted assignment demo, not a production availability guarantee.
+
+No `render.yaml` is included: the two repositories deploy independently, and dashboard configuration avoids coupling the UI service to a cross-repository Blueprint.
 
 ## Configuration
 

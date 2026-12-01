@@ -10,11 +10,15 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY") or secrets.token_urlsafe(50)
 DEBUG = os.environ.get("DJANGO_DEBUG", "false").strip().lower() in {"1", "true", "yes"}
-ALLOWED_HOSTS = [
+allowed_hosts = [
     host.strip()
     for host in os.environ.get("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",")
     if host.strip()
 ]
+render_hostname = os.environ.get("RENDER_EXTERNAL_HOSTNAME", "").strip()
+if render_hostname and render_hostname not in allowed_hosts:
+    allowed_hosts.append(render_hostname)
+ALLOWED_HOSTS = allowed_hosts
 
 cors_origins = os.environ.get(
     "CORS_ALLOWED_ORIGINS",
@@ -31,7 +35,7 @@ if hosted_database:
     missing = []
     if not os.environ.get("DJANGO_SECRET_KEY"):
         missing.append("DJANGO_SECRET_KEY")
-    if not os.environ.get("DJANGO_ALLOWED_HOSTS"):
+    if not os.environ.get("DJANGO_ALLOWED_HOSTS") and not render_hostname:
         missing.append("DJANGO_ALLOWED_HOSTS")
     if not os.environ.get("CORS_ALLOWED_ORIGINS"):
         missing.append("CORS_ALLOWED_ORIGINS")
@@ -135,8 +139,8 @@ SECURE_HSTS_SECONDS = int(
         "31536000" if hosted_database and not DEBUG else "0",
     )
 )
-SECURE_HSTS_INCLUDE_SUBDOMAINS = SECURE_HSTS_SECONDS > 0
-SECURE_HSTS_PRELOAD = SECURE_HSTS_SECONDS > 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = False
+SECURE_HSTS_PRELOAD = False
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {

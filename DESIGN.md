@@ -63,10 +63,10 @@ Current counts are calculated from the 24 non-transfer locations and current pal
 
 ## Deployment configuration
 
-Local evaluation uses the existing SQLite configuration and `SQLITE_PATH`, including the default repository `db.sqlite3` when no path is supplied. SQLite remains independent of the hosted configuration.
+Local evaluation uses SQLite through `SQLITE_PATH`, including the default repository `db.sqlite3` when no path is supplied. Hosted Render deployment uses a persistent PostgreSQL database selected by `DATABASE_URL`; it does not depend on the Web Service's ephemeral filesystem.
 
-For hosted deployment, `DATABASE_URL` selects a persistent relational database through `dj-database-url`; PostgreSQL is the intended hosted database. `DATABASE_URL` uses the provider's private connection URL and is never committed. Hosted deployment is not backed by an ephemeral SQLite file.
+The deployment flow is browser → HTTPS Render Static Site (React UI) → HTTPS Render Web Service (Django REST API) → Render PostgreSQL. The UI's `VITE_API_BASE_URL` is supplied at static build time. The API accepts only configured `CORS_ALLOWED_ORIGINS`. `DJANGO_ALLOWED_HOSTS` accepts explicit hosts and Render's `RENDER_EXTERNAL_HOSTNAME`; hosted database configuration requires a private secret, a known API host, and explicit UI origins.
 
-Hosted settings come from environment variables: Django secret key, debug state, allowed API hosts, explicit CORS UI origins, and optional HTTPS redirect behavior. A hosted `DATABASE_URL` requires the secret key, allowed hosts, and CORS origin variables so deployment fails clearly instead of falling back to unsafe broad configuration.
+Gunicorn serves the WSGI application, while WhiteNoise serves admin static assets collected to `staticfiles/`. The deployment build applies migrations, runs the idempotent demo seed with provider-protected `EVAL_*` values, and collects static assets. The unauthenticated `/api/health/` endpoint checks database connectivity and required application tables.
 
-Static admin assets are collected into `staticfiles/` and served through WhiteNoise. Gunicorn provides the production WSGI process. The existing unauthenticated `/api/health/` endpoint checks database connectivity and required application tables and remains the readiness target.
+Render Free Web Services spin down after inactivity and have ephemeral local filesystems. Free PostgreSQL has a limited lifetime and storage cap, so the hosted setup is a reproducible assignment demo, not permanent or production-grade availability. HSTS applies to the API hostname only; it is not extended to shared hosting subdomains.
